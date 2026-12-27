@@ -19,10 +19,11 @@ too, and runs on an emulated one.
 
 ## Install
 
-**Already have [Homebrew](https://github.com/aaayd/SPAppstore)?** Install **SensNES** from its app list. You do not need a USB stick
-for the app itself - only for the games.
+> [!NOTE]
+> Not on [Homebrew](https://github.com/aaayd/SPAppstore) yet - a Homebrew repository for SensNES is planned. Until then, this is a
+> USB stick install.
 
-Otherwise, you need a USB stick formatted as **FAT32**.
+You need a USB stick formatted as **FAT32**.
 
 1. Download the `.vbf` file from the [latest release](../../releases/latest).
 2. Copy it to the **root** of the USB stick, not into a folder. Remove any other `.vbf` files from the stick.
