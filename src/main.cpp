@@ -5,6 +5,7 @@
  * (SPAppstore, view/main.cpp), which runs on a car. */
 #include "view.h"
 #include "args.h"
+#include "padlink.h"
 #include "../ihu/applog.h"
 
 void operator delete(void *) noexcept {}                 /* nothing here is ever freed */
@@ -37,6 +38,9 @@ static DWORD game_thread(void *)
   game_run();
   return 0;
 }
+
+/* the phone controller (PadLink) feeds the same pad entry the touchscreen uses */
+static void pad_to_game(int bit, int down) { game_pad(bit, down); }
 
 /* ---- the log, copied to a USB stick: the unit shows one as the folder \UH<number> ---- */
 
@@ -100,6 +104,8 @@ extern "C" int ihu_main(void)
   args_get(&args);
   ihu_log(L"[view] SensNES " NES_VERSION L" starting in %s with %d arguments: %s", dir, args.argc - 1, ihu_cmdline ? ihu_cmdline : L"(none)");
   start_thread(log_thread, 0);
+  padlink_start("SensNES", "nes", pad_to_game);                /* dials the phone over the joined hotspot (PadLink/protocol.md) */
+  padlink_set_layout("padlink\\nes.json", "padlink\\nes.png"); /* the skin the phone draws */
 
   wsprintfW(qdir, L"%sqml", dir);
   wsprintfW(path, L"%s\\main.qml", qdir);

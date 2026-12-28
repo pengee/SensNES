@@ -49,6 +49,14 @@ screen by itself a second later. Made small, it stays small and the game waits; 
 | RESET | start the game over (the battery save is kept) |
 | MENU | battery saved, back to the list |
 
+**A phone makes a real controller.** A Bluetooth pad cannot pair with the unit itself, but it pairs
+to any Android phone: install the [PadLink](https://github.com/pengee/Sensus-PadLink) app there, turn the
+phone's hotspot on and join it from the car's Settings. SensNES calls the phone, draws the NES pad
+on its screen (touch it; a pad paired to the phone will ride along in a later PadLink release), and
+the unit's own touch pad steps back — the
+saves and MENU stay on the dash. One phone app for every app on the unit: the buttons on the wire are the
+libretro ids. Details: [docs/controller-support.md](docs/controller-support.md).
+
 A game's battery save (progress in games like Zelda) is kept automatically when you leave the game or turn the car
 off. SensNES keeps its own files (saves, states, the palette) in its data folder, not on the USB stick.
 
@@ -87,7 +95,10 @@ work each part is: [THIRD-PARTY.md](THIRD-PARTY.md).
 which is small (`src/libretro_host.c`: the six `retro_*` callbacks and the environment answers - mind
 `fceumm_sndrate_hint`'s lesson, the rate you answer is the rate you must fold), its pacing and saves in `src/game.c`,
 and the pad in `qml/`. `app.conf` needs its own PackageID, PartNumber and name. Everything else - `ihu/`, the wave
-output with the car's leave, the screen, the shell, `tools/deploy-vbf.py`, the harness in `tests/` - stays as it is.
+output with the car's leave, the screen, the shell, `tools/deploy-vbf.py`, the harness in `tests/`, and the phone
+controller `src/padlink.c` - stays as it is: the new port only points `padlink_set_layout` at its own skin (a PNG
+and a zone manifest, see [PadLink](https://github.com/pengee/Sensus-PadLink)) and reads `padlink_axis()` if its core has
+analog sticks.
 
-A real controller cannot pair with this unit - why, and the phone-relay plan instead, are written up in
+Why a Bluetooth pad cannot pair with the unit, and how the phone relay works instead:
 [docs/controller-support.md](docs/controller-support.md).

@@ -93,7 +93,7 @@ def program():
     jobs = [(tc.cc + engine + ["-w"], f, engine_object(f)) for f in engine_files()]
     for f in ("game.c", "sound.c", "libretro_host.c"):      # the libretro world: same flags as the engine
         jobs.append((tc.cc + engine + ["-Wall"], os.path.join(SRC, f), os.path.join(out, f[:-2] + ".o")))
-    for f in ("libc.c", "plat.c", "wave.c", "screen.c", "romdb.c"):
+    for f in ("libc.c", "plat.c", "wave.c", "screen.c", "romdb.c", "padlink.c"):
         jobs.append((tc.cc + tc.cflags + ["-Wall"], os.path.join(SRC, f), os.path.join(out, f[:-2] + ".o")))
     compile_all(jobs)
     names = ['-DNES_VERSION=L"%s"' % CONF["VersionName"]]
@@ -108,6 +108,8 @@ def package():
     pkg = os.path.join(OUT, "pkg")
     shutil.rmtree(pkg, ignore_errors=True)
     shutil.copytree(os.path.join(HERE, "qml"), os.path.join(pkg, "qml"))
+    if os.path.isdir(os.path.join(HERE, "assets", "padlink")):     # the skin the phone draws (PadLink)
+        shutil.copytree(os.path.join(HERE, "assets", "padlink"), os.path.join(pkg, "padlink"))
     for f in glob.glob(os.path.join(HERE, "assets", "*.png")) + [exe, os.path.join(HERE, "LICENSE"), os.path.join(HERE, "THIRD-PARTY.md")]:
         shutil.copy(f, pkg)
     manifest.write_manifest(CONF, os.path.join(pkg, "ManifestFile.ini"))

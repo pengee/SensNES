@@ -24,6 +24,7 @@ Item {
     property string romList: ""
     property string notice: ""
     property string problem: ""
+    property bool padActive: false                   // a phone controller is on the line (PadLink): the touch pad steps back
     property bool full: layoutState === 4
 
     signal fullScreenAsked()
@@ -51,6 +52,7 @@ Item {
     property string toast: ""
 
     onFullChanged: refresh(null)
+    onPadActiveChanged: refresh([t0, t1, t2, t3, t4])    // fingers that were held must lift now
     onNoticeChanged: { toast = notice; toastTimer.restart() }
 
     function inside(item, x, y) {
@@ -84,7 +86,7 @@ Item {
     function refresh(gone) {
         var want = {}, onStick = false, k, i, j;
         var all = [t0, t1, t2, t3, t4, single];
-        if (full && playing === 1 && problem === "") {
+        if (full && playing === 1 && problem === "" && !plane.padActive) {
             for (i = 0; i < all.length; i++) {
                 var lifted = !all[i].pressed;
                 for (j = 0; gone && j < gone.length; j++) if (gone[j] === all[i]) lifted = true;
@@ -196,6 +198,7 @@ Item {
 
         Rectangle {
             id: stick
+            visible: !plane.padActive
             property real centreX: controls.x + x + width / 2
             property real centreY: controls.y + y + height / 2
             property real knobX: 0
@@ -220,31 +223,48 @@ Item {
             property real rowTop: stick.y - 2
             property real rowHeight: (stick.height - 24) / 3
 
-            // the two round buttons, like on the pad
+            // the two round buttons, like on the pad - gone while the phone is the controller
             Key { code: plane.kB; label: "B"; x: buttons.colRight; y: buttons.rowTop + buttons.rowHeight + 12
                   width: buttons.colRightWidth * 0.46; height: buttons.colRightWidth * 0.46
-                  radius: width / 2; strong: true }
+                  radius: width / 2; strong: true; visible: !plane.padActive }
             Key { code: plane.kA; label: "A"; x: buttons.colRight + buttons.colRightWidth * 0.54; y: buttons.rowTop
                   width: buttons.colRightWidth * 0.46; height: buttons.colRightWidth * 0.46
-                  radius: width / 2; strong: true }
+                  radius: width / 2; strong: true; visible: !plane.padActive }
 
-            // SELECT and START, small and in the middle
+            // SELECT and START, small and in the middle - gone with the rest of the pad
             Key { code: plane.kSelect; label: "SELECT"; x: buttons.colLeft; y: buttons.rowTop + 2 * buttons.rowHeight + 24
-                  width: (buttons.colMiddle - 12) / 2; height: buttons.rowHeight }
+                  width: (buttons.colMiddle - 12) / 2; height: buttons.rowHeight; visible: !plane.padActive }
             Key { code: plane.kStart; label: "START"; x: buttons.colLeft + (buttons.colMiddle + 12) / 2; y: buttons.rowTop + 2 * buttons.rowHeight + 24
-                  width: (buttons.colMiddle - 12) / 2; height: buttons.rowHeight }
+                  width: (buttons.colMiddle - 12) / 2; height: buttons.rowHeight; visible: !plane.padActive }
 
-            // the state shelf: three saves, three loads, reset, back
-            Key { code: plane.saveCodes[0]; label: "S1"; x: buttons.colLeft; y: buttons.rowTop; width: (buttons.colMiddle - 24) / 6; height: buttons.rowHeight }
-            Key { code: plane.saveCodes[1]; label: "S2"; x: buttons.colLeft + (buttons.colMiddle - 24) / 6 + 6; y: buttons.rowTop; width: (buttons.colMiddle - 24) / 6; height: buttons.rowHeight }
-            Key { code: plane.saveCodes[2]; label: "S3"; x: buttons.colLeft + 2 * ((buttons.colMiddle - 24) / 6 + 6); y: buttons.rowTop; width: (buttons.colMiddle - 24) / 6; height: buttons.rowHeight }
-            Key { code: plane.loadCodes[0]; label: "L1"; x: buttons.colLeft + 3 * ((buttons.colMiddle - 24) / 6 + 6); y: buttons.rowTop; width: (buttons.colMiddle - 24) / 6; height: buttons.rowHeight }
-            Key { code: plane.loadCodes[1]; label: "L2"; x: buttons.colLeft + 4 * ((buttons.colMiddle - 24) / 6 + 6); y: buttons.rowTop; width: (buttons.colMiddle - 24) / 6; height: buttons.rowHeight }
-            Key { code: plane.loadCodes[2]; label: "L3"; x: buttons.colLeft + 5 * ((buttons.colMiddle - 24) / 6 + 6); y: buttons.rowTop; width: (buttons.colMiddle - 24) / 6; height: buttons.rowHeight }
+            // the state shelf: three saves, three loads, reset, back - wide when the pad is away, since it is all there is
+            Key { code: plane.saveCodes[0]; label: "S1"; x: buttons.colLeft; y: buttons.rowTop; width: (buttons.colMiddle - 24) / 6; height: buttons.rowHeight; visible: !plane.padActive }
+            Key { code: plane.saveCodes[1]; label: "S2"; x: buttons.colLeft + (buttons.colMiddle - 24) / 6 + 6; y: buttons.rowTop; width: (buttons.colMiddle - 24) / 6; height: buttons.rowHeight; visible: !plane.padActive }
+            Key { code: plane.saveCodes[2]; label: "S3"; x: buttons.colLeft + 2 * ((buttons.colMiddle - 24) / 6 + 6); y: buttons.rowTop; width: (buttons.colMiddle - 24) / 6; height: buttons.rowHeight; visible: !plane.padActive }
+            Key { code: plane.loadCodes[0]; label: "L1"; x: buttons.colLeft + 3 * ((buttons.colMiddle - 24) / 6 + 6); y: buttons.rowTop; width: (buttons.colMiddle - 24) / 6; height: buttons.rowHeight; visible: !plane.padActive }
+            Key { code: plane.loadCodes[1]; label: "L2"; x: buttons.colLeft + 4 * ((buttons.colMiddle - 24) / 6 + 6); y: buttons.rowTop; width: (buttons.colMiddle - 24) / 6; height: buttons.rowHeight; visible: !plane.padActive }
+            Key { code: plane.loadCodes[2]; label: "L3"; x: buttons.colLeft + 5 * ((buttons.colMiddle - 24) / 6 + 6); y: buttons.rowTop; width: (buttons.colMiddle - 24) / 6; height: buttons.rowHeight; visible: !plane.padActive }
             Key { code: plane.cReset; label: "RESET"; x: buttons.colLeft; y: buttons.rowTop + buttons.rowHeight + 12
-                  width: (buttons.colMiddle - 12) / 2; height: buttons.rowHeight }
+                  width: (buttons.colMiddle - 12) / 2; height: buttons.rowHeight; visible: !plane.padActive }
             Key { code: plane.cMenu; label: "MENU"; note: "the list"; x: buttons.colLeft + (buttons.colMiddle + 12) / 2; y: buttons.rowTop + buttons.rowHeight + 12
-                  width: (buttons.colMiddle - 12) / 2; height: buttons.rowHeight }
+                  width: (buttons.colMiddle - 12) / 2; height: buttons.rowHeight; visible: !plane.padActive }
+        }
+
+        // with the phone on the line, the unit keeps the state shelf: saves, loads, reset, back
+        Row {
+            visible: plane.padActive
+            id: padKeys
+            x: 14; y: (controls.height - height) / 2
+            spacing: 8
+            property real k: (controls.width - 28 - spacing * 7) / 8
+            Key { code: plane.saveCodes[0]; label: "S1"; width: padKeys.k; height: 64 }
+            Key { code: plane.saveCodes[1]; label: "S2"; width: padKeys.k; height: 64 }
+            Key { code: plane.saveCodes[2]; label: "S3"; width: padKeys.k; height: 64 }
+            Key { code: plane.loadCodes[0]; label: "L1"; width: padKeys.k; height: 64 }
+            Key { code: plane.loadCodes[1]; label: "L2"; width: padKeys.k; height: 64 }
+            Key { code: plane.loadCodes[2]; label: "L3"; width: padKeys.k; height: 64 }
+            Key { code: plane.cReset; label: "RESET"; width: padKeys.k; height: 64 }
+            Key { code: plane.cMenu; label: "MENU"; width: padKeys.k; height: 64 }
         }
     }
 
@@ -289,7 +309,7 @@ Item {
     }
     MultiPointTouchArea {
         anchors.fill: parent
-        enabled: plane.full && plane.playing === 1    // at rest, the list and the tiles take their own taps
+        enabled: plane.full && plane.playing === 1 && !plane.padActive    // at rest, the list and the tiles take their own taps
         minimumTouchPoints: 1; maximumTouchPoints: 5
         touchPoints: [TouchPoint { id: t0 }, TouchPoint { id: t1 }, TouchPoint { id: t2 }, TouchPoint { id: t3 }, TouchPoint { id: t4 }]
         onPressed: plane.refresh(null)

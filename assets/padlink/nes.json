@@ -1,0 +1,13 @@
+{
+  "proto": 1,
+  "console": "nes",
+  "name": "NES",
+  "zones": [
+    { "kind": "stick", "mode": "digital", "x": 30, "y": 130, "w": 220, "h": 220, "dead": 0.16,
+      "up": 4, "down": 5, "left": 6, "right": 7 },
+    { "kind": "button", "id": 0, "label": "B", "shape": "circle", "x": 645, "y": 245, "w": 110, "h": 110 },
+    { "kind": "button", "id": 8, "label": "A", "shape": "circle", "x": 775, "y": 185, "w": 110, "h": 110 },
+    { "kind": "button", "id": 2, "label": "SELECT", "x": 375, "y": 392, "w": 110, "h": 56 },
+    { "kind": "button", "id": 3, "label": "START", "x": 505, "y": 392, "w": 110, "h": 56 }
+  ]
+}

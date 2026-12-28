@@ -6,6 +6,7 @@
  * Built with ihu/toolchain.py and no Qt headers, so the object that receives Qt signals has its
  * meta-object written out by hand below (what moc would generate for a class with nine slots). */
 #include "view.h"
+#include "padlink.h"
 
 /* ---- meta-object of NesShell ------------------------------------------------ */
 
@@ -89,7 +90,7 @@ public:
   QQuickView *const view;
 
   NesShell(QQuickView *v, QIVIBuiltInSystemUI *ui)
-    : QObject(0), view(v), sysui(ui), timer(0), ticks(0), changing(false), allowed(false), loaded(false), frames(0), blank(0), beat(0), beats(0), seen(0), told(false), asked(false), described(0), notices(0), playing(-1), last() {}
+    : QObject(0), view(v), sysui(ui), timer(0), ticks(0), changing(false), allowed(false), loaded(false), frames(0), blank(0), beat(0), beats(0), seen(0), told(false), asked(false), described(0), notices(0), playing(-1), padwas(-1), last() {}
 
   const QMetaObject *metaObject() const override { return &shell_meta; }
   void *qt_metacast(const char *name) override
@@ -304,6 +305,20 @@ private:
         for (; game_rom_name[n] && n < 127; n++) w[n] = (wchar_t)(unsigned char)game_rom_name[n];
         w[n] = 0;
         root->setProperty("romName", QVariant(QString::fromWCharArray((const ushort_t *)w, n)));
+        padlink_set_game(playing ? game_rom_name : "");        /* the phone shows what is playing */
+      }
+      int pad = padlink_active();                              /* the phone controller, in and out */
+      if (pad != padwas) {
+        if (padwas >= 0) {
+          const char *msg = pad ? "phone controller connected" : "phone controller gone";
+          wchar_t w[64];
+          int n = 0;
+          for (; msg[n] && n < 63; n++) w[n] = (wchar_t)(unsigned char)msg[n];
+          w[n] = 0;
+          root->setProperty("notice", QVariant(QString::fromWCharArray((const ushort_t *)w, n)));
+        }
+        padwas = pad;
+        root->setProperty("padActive", QVariant(pad));
       }
     }
     if (allowed && seen != game_pictures) { seen = game_pictures; view->quickWindow()->update(); }
@@ -342,6 +357,7 @@ private:
   int described;                                       /* the tile: 0 to be given, 1 name and picture, 2 empty */
   unsigned notices;                                    /* what of the game thread the screen already knows */
   int playing;
+  int padwas;                                          /* padlink_active() as the screen last knew it */
   SystemUI_LayoutInfo last;
 };
 

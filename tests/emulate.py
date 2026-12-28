@@ -9,6 +9,7 @@ Windows CE, Qt, OpenGL ES and the HMI are stand-ins written here, so this shows 
 work, not that the unit accepts them. Time is made up: Sleep moves the clock.
 The game is roms/sensustest.nes (make it first with tools/make-testrom.py), staged on a fake stick at \\UH1."""
 import fnmatch
+import json
 import os
 import shutil
 import struct
@@ -181,6 +182,28 @@ layout = (0, 0, 0, 0, 0, 0, 0)
 sound, sound_end = bytearray(), 0
 gl_calls, log = {}, []
 
+# ---- the network: ws2.dll and fwpuclnt.dll for padlink.c (PadLink), the phone as a scripted queue ----
+Net = {"adapters": False, "accept": False, "q": bytearray(), "sent": bytearray(), "error": 0}
+
+
+def net_frame(mt, payload=b""):
+    Net["q"] += struct.pack("<HH", mt, len(payload)) + payload
+
+
+def net_input(buttons=0, seq=0, pad=True):
+    net_frame(34, struct.pack("<I4hHBB", buttons, 0, 0, 0, 0, seq & 0xFFFF, 1 if pad else 0, 0))
+
+
+def frames_of(b):
+    out, at = [], 0
+    while at + 4 <= len(b):
+        mt, ln = struct.unpack_from("<HH", b, at)
+        if len(b) < at + 4 + ln:
+            break
+        out.append((mt, b[at + 4:at + 4 + ln]))
+        at += 4 + ln
+    return out
+
 
 def real(path):
     return os.path.join(UNIT, *[p for p in path.split("\\") if p])
@@ -281,6 +304,42 @@ def on_call(_uc, at, _size, _):
         events.append((now, "thread", arg(2), arg(3), arg(1))); r = handle(None)
     elif n == "LoadLibraryW": r = handle(wstr(arg(0)))
     elif n == "GetProcAddressW": r = stub(wstr(arg(1)))
+    # ws2.dll + fwpuclnt.dll for padlink.c: the phone is the scripted queue Net["q"]
+    elif n == "WSAStartup": r = 0
+    elif n == "WSAGetLastError": r = Net["error"]
+    elif n == "socket": r = 0x900
+    elif n == "closesocket": r = 0
+    elif n == "ioctlsocket": r = 0
+    elif n == "setsockopt": r = 0
+    elif n == "connect":
+        if Net["accept"]: Net["error"] = 10035; r = -1          # under way: the connect then asks getsockopt
+        else: Net["error"] = 10061; r = -1                      # refused: nothing waits on 47388
+    elif n == "getsockopt": w32(arg(3), 0); r = 0               # SO_ERROR: it came off well
+    elif n == "select":                                         # select(nfds, read, write, except, timeout): read is arg 1, write arg 2
+        if arg(2): r = 1                                        # a writer always may: the socket buffer here is endless
+        elif arg(1):
+            if Net["q"]: r = 1                                  # only the script can hand bytes
+            elif arg(4) and (u32(arg(4)) or u32(arg(4) + 4)):
+                return pause("sleep", now + u32(arg(4)) * 1000 + u32(arg(4) + 4) // 1000)
+            else: r = 0
+        else: r = 0
+    elif n == "recv":
+        if Net["q"]:
+            k = min(arg(2), len(Net["q"])); d = bytes(Net["q"][:k]); del Net["q"][:k]
+            uc.mem_write(arg(1), d); r = k
+        else: Net["error"] = 10035; r = -1
+    elif n == "send": Net["sent"] += bytes(uc.mem_read(arg(1), arg(2))); r = arg(2)
+    elif n == "GetAdaptersInfo":
+        if Net["adapters"]:
+            a = arg(0)
+            w32(a, 0)                                           # next: none - one network, the hotspot
+            uc.mem_write(a + 0x1B0, b"10.42.0.161\0")           # the unit's own address (narrow, as CE hands it here)
+            uc.mem_write(a + 0x1D8, b"10.42.0.1\0")             # the gateway: the phone
+            r = 0
+        else: r = 1
+    elif n == "FwpmEngineOpen0": w32(arg(4), 0xF00D); r = 0
+    elif n in ("FwpmEngineClose0", "FwpmSubLayerAdd0"): r = 0
+    elif n == "FwpmFilterAdd0": w32(arg(3), 1); r = 0
     # QtVictoriaIF: an answering unit, just enough for the leave: the game is told to open on device 5
     elif n.startswith("?GetInstance@QVICIF"): r = 0x03000000
     elif n == "?SetOnEventCallback@QVICIFResourceStat@@QAA_NPAVAbstractQVICIFResourceStatCallBack@@@Z": r = 1
@@ -482,6 +541,39 @@ try:
     key(START); advance(600); shot("8-goes-on")
     r = colour(pictures["8-goes-on"])
     check("and goes on in full screen", pictures["8-goes-on"] != pictures["7-b"] and r[0] > 150 and r[1] < 90)
+    # ---- the phone controller (PadLink): handshake, skin, presses over the wire, and going away ----
+    png = open(os.path.join(PKG, "padlink", "nes.png"), "rb").read()
+    net_frame(32, b'{"proto":1,"phone":"Test Phone"}')           # the phone is there, on its own hotspot
+    net_frame(33, b"\0" * 16)                                    # and it has no skin cached yet
+    Net["adapters"] = True
+    Net["accept"] = True
+    advance(3400)                                                # the dial, the welcome, the skin
+    f = frames_of(bytes(Net["sent"]))
+    j = json.loads(f[0][1])
+    check("it introduces itself: %s" % j, f[0][0] == 1 and j["app"] == "SensNES" and j["console"] == "nes")
+    check("it offers the skin", all(t in [x for x, _ in f] for t in (2, 6, 5)))
+    chunks = b"".join(p for t, p in f if t == 3)
+    check("the whole picture arrives intact: %d bytes" % len(chunks), chunks == png)
+    net_input(1 << START, 1)                                     # a thumb presses START on the phone
+    advance(300)
+    net_input(0, 2)                                              # the first report: now it is the controller
+    advance(800)
+    check("the phone controller is live: %s" % props.get("notice"),
+          props.get("padActive") == 1 and "connected" in (props.get("notice") or ""))
+    shot("9-pad-white")
+    c = colour(pictures["9-pad-white"])
+    check("START over the wire brings white", min(c) > 190)
+    net_input(1 << START, 3)
+    advance(300)
+    net_input(0, 4)
+    advance(800)
+    shot("10-pad-red")
+    r = colour(pictures["10-pad-red"])
+    check("and START again brings red back", r[0] > 150 and r[1] < 90)
+    Net["accept"] = False                                        # the phone wanders off: silence now
+    advance(7000)
+    check("six seconds of quiet: the controller is gone and the unit says so: %s" % props.get("notice"),
+          props.get("padActive") == 0 and "gone" in (props.get("notice") or ""))
     emit("cmd(int)", CMD_MENU)
     advance(400)
     check("MENU brings the list back", props.get("playing") == 0)
@@ -498,7 +590,7 @@ try:
     check("nothing has failed", not props.get("problem"))
     own, shared = (open(os.path.join(UNIT, "HDD3", *p), newline="").read() for p in (("Qt", "0x000000d1", "data", "view.log"), ("homebrew", "logs", "SensNES", "view.log")))
     check("the log is in the folder all apps share too", shared.startswith("==== SensNES view, 2026-12-26 09:05:07 UTC") and shared.split("\r\n", 1)[1] == own and "core is up" in own)
-except (UcError, KeyError) as e:
+except (UcError, KeyError, IndexError, ValueError) as e:
     fails.append(repr(e))
 for t, s in log:
     print("%7d %s" % (t, s))

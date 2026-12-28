@@ -1,45 +1,65 @@
-# Controller support: what the unit can do, and the plan
+# Controller support: the phone is the controller (PadLink)
 
-Not built yet — this is what the investigation found and the shape of what comes next. SensNES plays via the
-touchscreen today.
+Built. SensNES dials a phone over Wi-Fi and the phone becomes a controller — its touchscreen shows
+the NES skin SensNES sends it (a Bluetooth pad paired to the phone rides along in a later PadLink
+release; the wire already carries it). The same
+protocol ([PadLink protocol.md](https://github.com/pengee/Sensus-PadLink/blob/main/protocol.md)) serves
+any app on the head unit with one phone app — SNES, GBA and N64 ports or a Moonlight-style game
+stream all just ship their own skin and speak the same bytes.
 
 ## A Bluetooth pad paired to the unit: does not work
 
-The head unit's Bluetooth stack is the Mitsubishi one, and it only registers **HFP, AVRCP, A2DP, DUN and PAN** —
-there is no HID host and no BLE anywhere in it, and `hid.dll` is not there to call. A modern pad (Xbox, PlayStation,
-Switch-class) needs exactly the role the unit does not have. As configured the unit never advertises or accepts an
-inbound link either (`MasterOnly`), so a pad cannot even start pairing. A speculative side door exists — the vendor
-`NDeviceLib.dll` exports classic-SPP functions, which an 8BitDo-style pad in serial mode might use — but the API is
-undocumented for third-party apps and it is not a bet worth taking.
+The head unit's Bluetooth stack is the Mitsubishi one, and it only registers **HFP, AVRCP, A2DP,
+DUN and PAN** — no HID host, no BLE, and `hid.dll` is not there to call. A modern pad (Xbox,
+PlayStation, Switch-class) needs exactly the role the unit does not have. As configured
+(`XCBTStack.MasterOnly`) the unit never accepts an inbound link either, so a pad cannot even start
+pairing. The vendor `NDeviceLib.dll` exports classic-SPP functions, but the API is undocumented for
+third-party apps and not a bet worth taking. Evidence: the QJ registry capture from SensusProbe and
+the PCap corpus of the install/update research — the unit joins a phone hotspot and outbound TCP
+works, inbound is dropped unit-wide.
 
-## A phone as the receiver: works, and someone has already proven it on this unit
+## The phone relay: proven, and now built
 
-[SensusAndroidAutoPlus](https://github.com/aaayd/SensusAndroidAutoPlus) runs on cars as a Homebrew tile and does the
-whole chain this needs: it loads `ws2.dll` at runtime, talks TCP to a phone over Wi-Fi with `TCP_NODELAY`, and grants
-itself past the unit's firewall from user mode through `fwpuclnt.dll`. The unit joins a phone hotspot from Settings
-and gets an address; sound flows out to the phone and back for CarPlay and Android Auto head units this way.
+[SensusAndroidAutoPlus](https://github.com/aaayd/SensusAndroidAutoPlus) runs on cars as a Homebrew
+tile and does the whole chain this needs: it loads `ws2.dll` at runtime, talks TCP to a phone over
+Wi-Fi with `TCP_NODELAY`, and grants itself past the unit's firewall from user mode through
+`fwpuclnt.dll`. The unit joins a phone hotspot from Settings and gets an address.
 
-One catch shapes the whole design: **the unit drops inbound connections unit-wide**. So the direction is inverted —
-*SensNES dials out to the phone*, which is precisely the proven direction and needs no inbound rule at all.
+One catch shapes the design: **the unit drops inbound connections unit-wide**. So the direction is
+inverted — *SensNES dials out to the phone*, found as the default gateway (or from
+`data\padlink.txt`). The pad pairs to the phone like to any Android device; the IHU's Bluetooth is
+never involved.
 
-The pad pairs to the phone like it would to any Android device; the phone reads it with the standard Android gamepad
-API. The Bluetooth question never touches the IHU.
+## How it is built
 
-## The shape of it
+- **Protocol** — [PadLink v1](https://github.com/pengee/Sensus-PadLink/blob/main/protocol.md), specced
+  once, shared by all apps. Framed
+  messages; the app pushes a **skin** (a PNG and a JSON map of button/stick zones); the phone
+  answers with 16-byte `INPUT` reports: a libretro button bitmask (B=0 … R3=15 — the same ids the
+  touch pad and `plat.h` use), four analog axes, and a keep-alive every 2 s. The layout hash is
+  MD5 over the wire bytes of image + manifest, so a reconnect costs no PNG transfer.
+- **Unit side** — [`src/padlink.c`](../src/padlink.c) (vendored from
+  [PadLink/unit](https://github.com/pengee/Sensus-PadLink/tree/main/unit), self-contained): runtime-loaded `ws2.dll`/`iphlpapi.dll`/
+  `fwpuclnt.dll`, a receive thread that diffs each `INPUT` and feeds `game_pad()` — the same entry
+  the touchscreen uses, so the engine path is untouched. On silence (6 s) or disconnect it lifts
+  every held bit; `padlink_active()` drives the screen.
+- **Screen** — while the phone is live a toast says so and the QML touch pad steps back; what stays
+  on the unit is the state shelf (saves, loads, RESET, MENU), so you never touch the screen to
+  drive. No phone, no PadLink app: the touchscreen pad is there exactly as before.
+- **Phone side** — the **PadLink** app ([PadLink/android](https://github.com/pengee/Sensus-PadLink/tree/main/android), Kotlin,
+  sideloaded): a TCP server on port 47388, draws the skin the app sent (cached across
+  sessions), multi-touch zones (any pad Android can see rides along in a later release, as
+  RetroArch maps: SOUTH→B, EAST→A), screen kept awake. No special permissions; nothing leaves the
+  hotspot.
 
-- **Network**: the phone runs its hotspot and the car joins it (Settings, once per hotspot). SensNES connects as a
-  TCP client to the phone, finding it as the default gateway, retrying every few seconds.
-- **Protocol**: two bytes, no handshake — a marker and the NES button bitmask, sent on every change plus a slow
-  keep-alive. The bits are the same `PAD_*` the touch pad already uses, so the engine path is untouched and already
-  covered by the tests.
-- **Unit side**: a `src/padnet.c` doing the socket work (runtime-loaded `ws2.dll` and `fwpuclnt.dll`, same as the
-  AA+ host does), a receive thread that diffs the bitmask and feeds `game_pad()` — the same entry the QML pad calls;
-  a toast when the controller comes and goes, and the on-screen pad hides while it is active.
-- **Phone side**: a tiny sibling app — a TCP server showing its address on screen, polling any connected gamepad at
-  50 Hz, keeping the screen awake. Sideloaded, no special permissions, any pad the phone can see.
+To play: start the phone's hotspot and the PadLink app, join the hotspot in the car's Settings
+(once per hotspot), open SensNES. The toast confirms, the skin appears, play.
 
-## How it would be verified
+## How it is verified
 
-The emulator harness gains `ws2.dll` stubs fed from a scripted byte queue: inject a START press and assert the screen
-flips exactly as the touch path already does; drop the connection and assert the touch pad returns. Then a real pad
-on a real phone in a real car. Latency over Wi-Fi LAN is a handful of milliseconds, which a NES will never notice.
+The emulator harness ([`tests/emulate.py`](../tests/emulate.py)) stubs `ws2.dll`/`fwpuclnt.dll` fed
+by a scripted phone: the handshake completes, the whole 7.5 kB skin arrives byte-identical, a START
+`INPUT` flips the test ROM's screen exactly like the touch path does, and six seconds of quiet lift
+every bit and restore the touch pad — all green. Bench-tested with the PC fake phone
+(`PadLink/tests/fake_phone.py`). A real phone and pad in a real car is the remaining gate: expect a
+handful of milliseconds over the hotspot, which a NES will never notice.
