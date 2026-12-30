@@ -183,7 +183,7 @@ sound, sound_end = bytearray(), 0
 gl_calls, log = {}, []
 
 # ---- the network: ws2.dll and fwpuclnt.dll for padlink.c (PadLink), the phone as a scripted queue ----
-Net = {"adapters": False, "accept": False, "q": bytearray(), "sent": bytearray(), "error": 0}
+Net = {"adapters": False, "accept": False, "q": bytearray(), "sent": bytearray(), "error": 0, "dial": ""}
 
 
 def net_frame(mt, payload=b""):
@@ -312,6 +312,7 @@ def on_call(_uc, at, _size, _):
     elif n == "ioctlsocket": r = 0
     elif n == "setsockopt": r = 0
     elif n == "connect":
+        Net["dial"] = ".".join(str(b) for b in bytes(uc.mem_read(arg(1) + 4, 4)))   # who it reaches for
         if Net["accept"]: Net["error"] = 10035; r = -1          # under way: the connect then asks getsockopt
         else: Net["error"] = 10061; r = -1                      # refused: nothing waits on 47388
     elif n == "getsockopt": w32(arg(3), 0); r = 0               # SO_ERROR: it came off well
@@ -542,12 +543,19 @@ try:
     r = colour(pictures["8-goes-on"])
     check("and goes on in full screen", pictures["8-goes-on"] != pictures["7-b"] and r[0] > 150 and r[1] < 90)
     # ---- the phone controller (PadLink): handshake, skin, presses over the wire, and going away ----
+    # a stated address on the stick wins, for networks where the phone is no gateway (third hotspot box)
+    os.makedirs(os.path.join(UNIT, "UH0"), exist_ok=True)
+    open(os.path.join(UNIT, "UH0", "PadLink-server.txt"), "w", newline="").write("192.168.9.77\r\n")
+    advance(3400)
+    check("a server named on the stick is dialed by name: %s" % Net["dial"], Net["dial"] == "192.168.9.77")
+    os.remove(os.path.join(UNIT, "UH0", "PadLink-server.txt"))
     png = open(os.path.join(PKG, "padlink", "nes.png"), "rb").read()
     net_frame(32, b'{"proto":1,"phone":"Test Phone"}')           # the phone is there, on its own hotspot
     net_frame(33, b"\0" * 16)                                    # and it has no skin cached yet
     Net["adapters"] = True
     Net["accept"] = True
     advance(3400)                                                # the dial, the welcome, the skin
+    check("without the stick the gateway is the phone again: %s" % Net["dial"], Net["dial"] == "10.42.0.1")
     f = frames_of(bytes(Net["sent"]))
     j = json.loads(f[0][1])
     check("it introduces itself: %s" % j, f[0][0] == 1 and j["app"] == "SensNES" and j["console"] == "nes")
