@@ -6,6 +6,7 @@
 #include "view.h"
 #include "args.h"
 #include "padlink.h"
+#include "ihupad.h"
 #include "../ihu/applog.h"
 
 void operator delete(void *) noexcept {}                 /* nothing here is ever freed */
@@ -106,6 +107,7 @@ extern "C" int ihu_main(void)
   start_thread(log_thread, 0);
   padlink_start("SensNES", "nes", pad_to_game);                /* dials the phone over the joined hotspot (PadLink/protocol.md) */
   padlink_set_layout("padlink\\nes.json", "padlink\\nes.png"); /* the skin the phone draws */
+  ihu_log(L"[pad] gamepad: open %d", pad_open(g_base));        /* the Xbox pad on the socket: the driver rides in this package (ihupad.c) */
 
   wsprintfW(qdir, L"%sqml", dir);
   wsprintfW(path, L"%s\\main.qml", qdir);

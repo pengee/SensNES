@@ -56,29 +56,34 @@ Item {
     onNoticeChanged: { toast = notice; toastTimer.restart() }
 
     function inside(item, x, y) {
+        if (!item.visible) return false;           // an item that stepped back (the pad, or the wide shelf) takes no touch
         var p = item.mapFromItem(plane, x, y);
         return p.x >= 0 && p.y >= 0 && p.x < item.width && p.y < item.height;
     }
 
     function keysAt(p, want) {
-        var dx = p.startX - stick.centreX, dy = p.startY - stick.centreY, reach = stick.width / 2 + 16;
-        if (dx * dx + dy * dy < reach * reach) {  // began on the stick: it stays the stick's, wherever it goes
-            dx = p.x - stick.centreX; dy = p.y - stick.centreY;
-            var far = Math.sqrt(dx * dx + dy * dy), dead = stick.width * 0.16;
-            if (far > dead) {
-                if (dy < -0.42 * far) want[kUp] = true;
-                if (dy > 0.42 * far) want[kDown] = true;
-                if (dx < -0.42 * far) want[kLeft] = true;
-                if (dx > 0.42 * far) want[kRight] = true;
+        if (!padActive) {                          // the stick only answers while it is the controller
+            var dx = p.startX - stick.centreX, dy = p.startY - stick.centreY, reach = stick.width / 2 + 16;
+            if (dx * dx + dy * dy < reach * reach) {  // began on the stick: it stays the stick's, wherever it goes
+                dx = p.x - stick.centreX; dy = p.y - stick.centreY;
+                var far = Math.sqrt(dx * dx + dy * dy), dead = stick.width * 0.16;
+                if (far > dead) {
+                    if (dy < -0.42 * far) want[kUp] = true;
+                    if (dy > 0.42 * far) want[kDown] = true;
+                    if (dx < -0.42 * far) want[kLeft] = true;
+                    if (dx > 0.42 * far) want[kRight] = true;
+                }
+                var most = stick.width * 0.32, by = far > most ? most / far : 1;
+                stick.knobX = dx * by; stick.knobY = dy * by;
+                return true;
             }
-            var most = stick.width * 0.32, by = far > most ? most / far : 1;
-            stick.knobX = dx * by; stick.knobY = dy * by;
-            return true;
         }
-        for (var i = 0; i < buttons.children.length; i++) {
-            var b = buttons.children[i];
-            if (b.code !== undefined && inside(b, p.x, p.y)) { want[b.code] = true; return false; }
-        }
+        var boxes = [buttons.children, padKeys.children];   // the wide shelf, or its compact stand-in while a pad drives
+        for (var c = 0; c < boxes.length; c++)
+            for (var i = 0; i < boxes[c].length; i++) {
+                var b = boxes[c][i];
+                if (b.code !== undefined && inside(b, p.x, p.y)) { want[b.code] = true; return false; }
+            }
         return false;
     }
 
@@ -86,7 +91,7 @@ Item {
     function refresh(gone) {
         var want = {}, onStick = false, k, i, j;
         var all = [t0, t1, t2, t3, t4, single];
-        if (full && playing === 1 && problem === "" && !plane.padActive) {
+        if (full && playing === 1 && problem === "") {   // keysAt skips the stick and the invisible keys when a pad drives
             for (i = 0; i < all.length; i++) {
                 var lifted = !all[i].pressed;
                 for (j = 0; gone && j < gone.length; j++) if (gone[j] === all[i]) lifted = true;
@@ -309,7 +314,7 @@ Item {
     }
     MultiPointTouchArea {
         anchors.fill: parent
-        enabled: plane.full && plane.playing === 1 && !plane.padActive    // at rest, the list and the tiles take their own taps
+        enabled: plane.full && plane.playing === 1    // at rest, the list and the tiles take their own taps; while a pad drives, only the state shelf is visible to touch
         minimumTouchPoints: 1; maximumTouchPoints: 5
         touchPoints: [TouchPoint { id: t0 }, TouchPoint { id: t1 }, TouchPoint { id: t2 }, TouchPoint { id: t3 }, TouchPoint { id: t4 }]
         onPressed: plane.refresh(null)

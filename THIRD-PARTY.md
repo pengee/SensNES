@@ -9,6 +9,7 @@
 | start-up, HMI and toolchain code in `src/` and `ihu/`, `tools/deploy-vbf.py` | [Homebrew / SPAppstore](https://github.com/aaayd/SPAppstore); the HMI sequence follows sls13n's [sensus-sdk](https://github.com/sls13n/sensus-sdk) | GPL 2.0, see below |
 | `repo-tool.py` | SPAppstore | PolyForm Noncommercial 1.0.0 |
 | asking the car for leave to make sound, in `src/wave.c` | our own, music-only use of the unit's own `QtVictoriaIF.dll`; the interface - the exported names, the answers and the fact that the leave must be asked again every second - was first mapped for the community by [SensusAndroidAutoPlus](https://github.com/aaayd/SensusAndroidAutoPlus), of whose GPL-3 code nothing is used here | ours, GPL 2.0 |
+| the Xbox One pad: `src/ihupad.c`, `src/ihupad.h` (two marked deviations) and `gamepad.dll` in the package | [sensus-gamepad](https://github.com/AYastrebov/sensus-gamepad) (AYastrebov), v0.1.0-alpha `384b8f0`; the driver parses the pad's Gaming Input Protocol in Rust without unsafe code | MIT, see `third-party/gamepad/LICENSE` |
 
 `SensNES.exe` contains GPL code, so its source is offered under the GPL 2.0 with every release of it; build it with
 `python build.py package` after `pip install ziglang`. No ROMs other than our own test program are shipped.

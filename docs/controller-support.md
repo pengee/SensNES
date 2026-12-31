@@ -55,6 +55,17 @@ never involved.
 To play: start the phone's hotspot and the PadLink app, join the hotspot in the car's Settings
 (once per hotspot), open SensNES. The toast confirms, the skin appears, play.
 
+## A wired Xbox One pad, no phone
+
+SensNES also carries the `gamepad.dll` from [sensus-gamepad](https://github.com/AYastrebov/sensus-gamepad)
+(MIT, see `third-party/gamepad/`): at boot it names the driver to the unit, and while an Xbox One-class
+pad is in the USB socket the unit loads it and SensNES reads it through a shared page (`src/ihupad.c`).
+Buttons map by position — A→B, B→A, View→SELECT, Menu→START, triggers and sticks included — through the
+same `game_pad()` entry as everything else. No phone, no network, no install: the pad rides with the
+game. **Not tested in a car yet** (neither here nor upstream), and the driver loads into the unit's core
+while the pad is in — the client stops trying after three faults until someone forgives it, and the unit
+can usually tell the difference between a bad pad and a bad driver only by that count.
+
 ## How it is verified
 
 The emulator harness ([`tests/emulate.py`](../tests/emulate.py)) stubs `ws2.dll`/`fwpuclnt.dll` fed

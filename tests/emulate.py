@@ -185,6 +185,17 @@ gl_calls, log = {}, []
 # ---- the network: ws2.dll and fwpuclnt.dll for padlink.c (PadLink), the phone as a scripted queue ----
 Net = {"adapters": False, "accept": False, "q": bytearray(), "sent": bytearray(), "error": 0, "dial": ""}
 
+# the gamepad's shared page (ihupad.c): one 4k block the driver writes and every app reads
+Pad = {"mem": 0, "seq": 0}
+
+
+def gp_state(attached, buttons):
+    m = Pad["mem"]
+    assert m, "the app never made the shared page: pad_open did not get far"
+    Pad["seq"] += 2                                          # even when still: pad_read trusts a stable even seq
+    uc.mem_write(m, struct.pack("<6I", 0x32444150, Pad["seq"], attached, 0, 0, 0) +
+                 struct.pack("<I6h", buttons, 0, 0, 0, 0, 0, 0))
+
 
 def net_frame(mt, payload=b""):
     Net["q"] += struct.pack("<HH", mt, len(payload)) + payload
@@ -282,6 +293,12 @@ def on_call(_uc, at, _size, _):
         except OSError: pass
     elif n == "GetFileAttributesW":
         path = real(wstr(arg(0))); r = 0x10 if os.path.isdir(path) else 0x80 if os.path.exists(path) else 0xFFFFFFFF
+    elif n == "RegCreateKeyExW": w32(arg(7), 0x51E7); r = 0     # the LoadClients key: accepted; its contents never come back here
+    elif n in ("RegSetValueExW", "RegCloseKey"): r = 0
+    elif n == "CreateFileMappingW":
+        if not Pad["mem"]: Pad["mem"] = alloc(4096)
+        r = 0x4AD0
+    elif n == "MapViewOfFile": r = Pad["mem"]
     elif n == "FindFirstFileW":
         folder, _, leaf = real(wstr(arg(0))).rpartition(os.sep)
         try: found = [e for e in sorted(os.listdir(folder)) if fnmatch.fnmatch(e.lower(), leaf.lower())]
@@ -542,6 +559,29 @@ try:
     key(START); advance(600); shot("8-goes-on")
     r = colour(pictures["8-goes-on"])
     check("and goes on in full screen", pictures["8-goes-on"] != pictures["7-b"] and r[0] > 150 and r[1] < 90)
+    # ---- the Xbox pad on the USB socket (sensus-gamepad driver, read through the shared page) ----
+    gp_state(1, 0)                                             # a pad is in, nothing held
+    advance(400)
+    check("the gamepad announces itself: %s" % props.get("notice"),
+          "attached" in (props.get("notice") or "") and props.get("padActive") == 1)
+    gp_state(1, 0x4)                                           # PAD_MENU -> START, like RetroArch maps
+    advance(300)
+    gp_state(1, 0)
+    advance(500)
+    shot("8p-pad-start")
+    c = colour(pictures["8p-pad-start"])
+    check("the gamepad's Menu starts like START", min(c) > 190)
+    gp_state(1, 0x4)
+    advance(300)
+    gp_state(1, 0)
+    advance(500)
+    shot("8q-pad-again")
+    r = colour(pictures["8q-pad-again"])
+    check("and again brings red back, the very wire path as the phone", r[0] > 150 and r[1] < 90)
+    gp_state(0, 0)                                             # the pad walks away mid-nothing: clean release
+    advance(400)
+    check("a gamepad unplugged says so and gives the screen pad back: %s" % props.get("notice"),
+          props.get("padActive") == 0 and "gone" in (props.get("notice") or ""))
     # ---- the phone controller (PadLink): handshake, skin, presses over the wire, and going away ----
     # a stated address on the stick wins, for networks where the phone is no gateway (third hotspot box)
     os.makedirs(os.path.join(UNIT, "UH0"), exist_ok=True)
